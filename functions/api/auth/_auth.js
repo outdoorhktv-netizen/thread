@@ -46,7 +46,7 @@ export async function verifyPassword(password, stored) {
 export async function createSession(request, env, adminId) {
   const token = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const tokenHash = await sha256(token);
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString().slice(0, 19).replace("T", " ");
   await env.DB.prepare("INSERT INTO admin_sessions (admin_user_id, token_hash, expires_at) VALUES (?, ?, ?)")
     .bind(adminId, tokenHash, expiresAt).run();
   return sessionCookie(token);
