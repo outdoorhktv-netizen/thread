@@ -1,25 +1,34 @@
-# Threads Desk — Phase 1 plan
+# Threads Desk — Simple single-admin plan
 
-## Product direction
-- Markets: Hong Kong, Mainland China outbound users, and international users.
-- Languages: Traditional Chinese, Simplified Chinese, and English.
-- AI provider: OpenAI.
-- Operating model: self-service SaaS and agency workspaces.
-- Social publishing: official Meta Threads API only.
+## Product definition
+Threads Desk is a private internal tool. Only the owner/administrator can sign in. There is no public registration, customer login, employee login, SaaS subscription system, or multi-tenant billing.
+
+The administrator uses the platform to manage multiple clients and each client's authorized Threads account(s).
+
+## Core features
+1. One administrator login; no public sign-up.
+2. Client records: create, edit, archive and maintain brand details.
+3. Threads account connections for each client using Meta's official OAuth flow.
+4. AI post writing with client-specific brand voice and Traditional Chinese, Simplified Chinese and English.
+5. Post drafts, editing, approval status and publishing calendar.
+6. Scheduled publishing and publishing history with safe failure handling.
+7. Comment inbox and AI reply suggestions; sending replies only where official API permissions support it.
+8. Basic per-client post and engagement reports using metrics available from the official API.
 
 ## Delivery sequence
-1. Foundation: Pages dashboard, health endpoint, D1 binding and schema.
-2. Identity and tenancy: users, workspaces, memberships, roles and brand profiles.
-3. Threads account connection: Meta OAuth, token storage and connection status.
-4. AI content studio: brand voice, multilingual drafts, revisions and approval.
-5. Publishing: post creation, scheduled queue, worker execution, retries and audit log.
-6. Inbox and analytics: supported comment/reply workflows and insights.
-7. SaaS operations: plans, usage metering, agency client workspaces and billing integration.
+1. Foundation: Pages dashboard and health endpoint.
+2. Private administrator authentication and fresh D1 schema.
+3. Client management and client brand profiles.
+4. Meta OAuth and secure Threads account/token management.
+5. OpenAI content generation and draft management.
+6. Scheduling, official publishing, logs and retry handling.
+7. Supported comments/replies and basic analytics.
 
-## Safety and implementation rules
-- Never expose OpenAI or Meta secrets in browser code.
-- Do not store access tokens in plaintext; use encrypted-at-rest storage and rotateable encryption keys.
-- Request only Meta permissions required by the approved Threads API use case.
-- Do not run destructive migrations against an existing database.
-- Validate every migration locally and against a disposable test database before production.
-- Keep publishing idempotent and record every API attempt.
+## Security and scope
+- No customer-facing accounts or public registration.
+- Keep Meta and OpenAI secrets server-side as Cloudflare secrets.
+- Protect administrator sessions and use secure password hashing.
+- Store OAuth tokens encrypted at rest; never return tokens to browser code.
+- Request only Meta permissions approved for the app and needed for each feature.
+- Verify API support and App Review requirements before promising publishing, replies or insights.
+- Use non-destructive, versioned migrations. Never delete or reset production data without explicit approval.
