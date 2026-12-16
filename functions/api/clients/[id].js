@@ -49,6 +49,8 @@ export async function onRequestPatch(context) {
   try { body = await context.request.json(); }
   catch { return json({ ok: false, error: "invalid_json" }, 400); }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "invalid_body" }, 400);
+
   const fields = [];
   const values = [];
   for (const [key, max] of Object.entries(EDITABLE)) {
