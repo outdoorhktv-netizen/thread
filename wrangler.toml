@@ -1,0 +1,9 @@
+name = "threads-desk"
+pages_build_output_dir = "./public"
+compatibility_date = "2026-12-16"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "thread-db"
+database_id = "5336e3de-e956-427d-8e93-580329734654"
+migrations_dir = "migrations"
