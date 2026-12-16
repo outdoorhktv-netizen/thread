@@ -1,0 +1,11 @@
+name = "threads-desk-scheduler"
+main = "scheduler/worker.js"
+compatibility_date = "2026-12-16"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "thread-db"
+database_id = "5336e3de-e956-427d-8e93-580329734654"
