@@ -1,7 +1,7 @@
 import { json, sha256 } from "../../auth/_auth.js";
 import { encryptThreadsToken } from "../_crypto.js";
 
-const GRAPH = "https://graph.threads.com/v1.0";
+const GRAPH = "https://graph.threads.net/v1.0";
 
 function redirectToAccounts(request, status) {
   const url = new URL("/accounts.html", request.url);
@@ -31,20 +31,17 @@ export async function onRequestGet({ request, env }) {
   await env.DB.prepare("DELETE FROM threads_oauth_states WHERE id = ?").bind(pending.id).run();
 
   try {
-    const form = new URLSearchParams({
-      client_id: env.THREADS_APP_ID,
-      client_secret: env.THREADS_APP_SECRET,
-      grant_type: "authorization_code",
-      redirect_uri: env.THREADS_REDIRECT_URI,
-      code
-    });
-    const shortResponse = await fetch("https://graph.threads.com/oauth/access_token", {
-      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form
-    });
+    const shortUrl = new URL("https://graph.threads.net/oauth/access_token");
+    shortUrl.searchParams.set("client_id", env.THREADS_APP_ID);
+    shortUrl.searchParams.set("client_secret", env.THREADS_APP_SECRET);
+    shortUrl.searchParams.set("grant_type", "authorization_code");
+    shortUrl.searchParams.set("redirect_uri", env.THREADS_REDIRECT_URI);
+    shortUrl.searchParams.set("code", code);
+    const shortResponse = await fetch(shortUrl.toString(), { method: "POST" });
     const shortData = await readJson(shortResponse);
     if (!shortResponse.ok || !shortData.access_token) return redirectToAccounts(request, "token_exchange_failed");
 
-    const longUrl = new URL("https://graph.threads.com/access_token");
+    const longUrl = new URL("https://graph.threads.net/access_token");
     longUrl.searchParams.set("grant_type", "th_exchange_token");
     longUrl.searchParams.set("client_secret", env.THREADS_APP_SECRET);
     longUrl.searchParams.set("access_token", shortData.access_token);
