@@ -41,6 +41,8 @@ export async function onRequestPost({ request, env }) {
   try { body = await request.json(); }
   catch { return json({ ok: false, error: "invalid_json" }, 400); }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "invalid_body" }, 400);
+
   const clientName = clean(body.client_name, 120);
   if (!clientName) return json({ ok: false, error: "client_name_required" }, 400);
 
