@@ -40,7 +40,7 @@ export async function onRequestPost({ request, env }) {
   await env.DB.prepare("INSERT INTO threads_oauth_states (state_hash, admin_user_id, client_id, expires_at) VALUES (?, ?, ?, ?)")
     .bind(stateHash, admin.id, clientId, expiresAt).run();
 
-  const authorize = new URL("https://threads.com/oauth/authorize");
+  const authorize = new URL("https://threads.net/oauth/authorize");
   authorize.searchParams.set("client_id", env.THREADS_APP_ID);
   authorize.searchParams.set("redirect_uri", redirect.toString());
   authorize.searchParams.set("scope", scopes.join(","));
