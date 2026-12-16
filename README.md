@@ -1,11 +1,16 @@
 # Threads Desk
 
-AI-powered Threads content management platform.
+Private, single-administrator platform for managing multiple clients' Threads accounts.
+
+## Scope
+Only the owner/administrator signs in. There is no public registration, customer login, employee login, subscription billing or multi-tenant SaaS.
+
+The administrator can manage client profiles, connect authorized Threads accounts through Meta OAuth, create AI-assisted posts, schedule publishing, manage supported comments/replies and review basic analytics.
 
 ## Phase 0 — Foundation
-This repository starts with a Cloudflare Pages-compatible static dashboard and a lightweight Pages Function health endpoint.
+Cloudflare Pages dashboard and Pages Function health endpoint.
 
-### Deployment
+### Cloudflare Pages
 - Framework preset: **None**
 - Build command: leave empty
 - Build output directory: **public**
@@ -14,16 +19,15 @@ This repository starts with a Cloudflare Pages-compatible static dashboard and a
 ### Health check
 After deployment, visit `/api/health`.
 
-This foundation deliberately does **not** bind to or modify the existing `threads-desk` D1 database. Database inspection and a backward-compatible migration plan will be completed before any database changes.
+The application will use a new D1 database for this project. No existing database is required. Do not configure or delete unrelated D1 databases.
 
-## Planned modules
-1. Accounts and Meta OAuth
-2. Brand workspaces
-3. AI content studio
-4. Drafts and approvals
-5. Publishing calendar and scheduled publishing
-6. Publishing logs and retry handling
-7. Insights and reports
-8. Plans, usage limits and billing
+## Roadmap
+1. Private administrator login and fresh D1 schema
+2. Client management
+3. Official Meta Threads account connection
+4. OpenAI-powered content studio
+5. Drafts, calendar and scheduled publishing
+6. Supported comment/reply management
+7. Per-client analytics
 
-All publishing and account access will use Meta's official Threads API and approved permissions.
+All Threads account access and publishing will use Meta's official API and the permissions approved for the app.
