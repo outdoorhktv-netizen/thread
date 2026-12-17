@@ -23,9 +23,10 @@ export async function onRequestGet({ request, env }) {
   const result = await env.DB.prepare(`
     SELECT a.id, a.client_id, c.client_name, a.threads_user_id, a.username,
            a.token_expires_at, a.granted_scopes, a.connection_status,
-           a.connected_at, a.created_at, a.updated_at
+           a.connected_at, a.brand_id, b.brand_name, a.created_at, a.updated_at
     FROM threads_accounts a
     JOIN clients c ON c.id = a.client_id
+    LEFT JOIN brands b ON b.id = a.brand_id
     ${where}
     ORDER BY c.client_name COLLATE NOCASE, a.updated_at DESC, a.id DESC
     LIMIT 300
