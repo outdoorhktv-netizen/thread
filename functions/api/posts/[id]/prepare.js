@@ -68,6 +68,7 @@ export async function onRequestPost({ request, env, params }) {
     return json({ ok: false, error: "container_prepare_in_progress", detail: "這篇貼文正在準備 Meta 容器，請稍候再重新整理；請勿重複操作。" }, 409);
   }
 
+  let token;
   try { token = await decryptThreadsToken(row.access_token_encrypted, env); }
   catch {
     await env.DB.prepare("UPDATE posts SET media_json = NULL WHERE id = ? AND media_json = ?").bind(id, lockJson).run();
