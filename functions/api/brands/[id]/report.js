@@ -1,4 +1,4 @@
-import { getAdmin, json } from "../../../auth/_auth.js";
+import { getAdmin, json } from "../../auth/_auth.js";
 import { decryptThreadsToken } from "../../accounts/_crypto.js";
 
 const METRICS = ["views", "likes", "replies", "reposts", "quotes", "shares"];
