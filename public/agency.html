@@ -34,4 +34,5 @@ const bs=d.brands||[];$("brandList").innerHTML=bs.length?'<div class="table-wrap
 $("updated").textContent="資料更新時間："+new Date(d.generated_at||Date.now()).toLocaleString();
 }catch(e){$("error").textContent=e.message;$("clientList").textContent="暫時無法載入";$("brandList").textContent="暫時無法載入"}finally{$("reload").disabled=false}}
 $("reload").addEventListener("click",load);load();
-</script></body></html>
+</script><script src="/navigation.js" defer></script>
+</body></html>
