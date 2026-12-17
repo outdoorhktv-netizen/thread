@@ -24,12 +24,16 @@ export async function onRequestPost({ request, env, params }) {
   const row = await env.DB.prepare(`
     SELECT p.id, p.post_text, p.status, p.media_json, a.id AS account_id,
            a.threads_user_id, a.access_token_encrypted, a.granted_scopes,
-           a.connection_status
+           a.connection_status, c.status AS client_status
     FROM posts p
     JOIN threads_accounts a ON a.id = p.threads_account_id AND a.client_id = p.client_id
+    JOIN clients c ON c.id = p.client_id
     WHERE p.id = ? LIMIT 1
   `).bind(id).first();
   if (!row) return json({ ok: false, error: "post_or_account_not_found" }, 404);
+  if (row.client_status !== "active") {
+    return json({ ok: false, error: "client_inactive", detail: "此客戶已暫停或封存，不能準備發布貼文。請先恢復客戶狀態。" }, 409);
+  }
   if (row.status === "published") return json({ ok: false, error: "already_published" }, 409);
   if (!["draft", "failed"].includes(row.status)) return json({ ok: false, error: "post_not_ready" }, 409);
   if (row.connection_status !== "connected" || !row.access_token_encrypted) {
