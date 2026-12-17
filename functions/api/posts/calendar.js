@@ -30,10 +30,11 @@ export async function onRequestGet({ request, env }) {
       (p.status = 'scheduled' AND p.scheduled_at >= ? AND p.scheduled_at < ?)
       OR (p.status = 'published' AND p.published_at >= ? AND p.published_at < ?)
       OR (p.status = 'failed' AND p.updated_at >= ? AND p.updated_at < ?)
+      OR (p.status = 'publishing' AND p.updated_at >= ? AND p.updated_at < ?)
     )
     ORDER BY event_at ASC, p.id ASC
     LIMIT 500
-  `).bind(start, nextMonth, start, nextMonth, start, nextMonth).all();
+  `).bind(start, nextMonth, start, nextMonth, start, nextMonth, start, nextMonth).all();
 
   return json({
     ok: true,
