@@ -13,7 +13,7 @@ export async function onRequestPost({ request, env }) {
   try { body = await request.json(); }
   catch { return json({ ok: false, error: "invalid_json" }, 400); }
 
-  const clientId = positiveId(body.client_id);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {\n    return json({ ok: false, error: "invalid_request_body" }, 400);\n  }\n\n  const clientId = positiveId(body.client_id);
   const accountId = positiveId(body.threads_account_id);
   if (!clientId || !accountId) {
     return json({ ok: false, error: "client_and_account_required" }, 400);
