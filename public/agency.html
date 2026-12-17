@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101522"><title>Agency Overview · Threads Desk</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#121a2b;--line:#27334a;--muted:#91a0b8;--text:#eef3ff;--accent:#a69aff;--mint:#70d5c1;--warn:#f2cc82}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% -20%,#29325c 0,transparent 42%),var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:1450px;margin:auto;padding:28px clamp(18px,4vw,55px)}header{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:30px}.crumb,small,.muted{color:var(--muted)}h1{font-size:clamp(27px,4vw,37px);margin:8px 0}.eyebrow{font-size:11px;color:var(--mint);letter-spacing:1.8px;font-weight:800}.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:24px}.hero p{color:var(--muted);margin:0}.btn{border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:#182238;color:var(--text);cursor:pointer;text-decoration:none;font-size:12px}.btn.primary{background:linear-gradient(110deg,#9c8cff,#7468df);border:0;color:#101326;font-weight:700}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:22px 0}.card{background:linear-gradient(145deg,#151f33,#111a2b);border:1px solid var(--line);border-radius:15px;padding:17px}.stat{font-size:28px;font-weight:750;margin-top:8px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:15px}.panel h2{font-size:16px;margin:0 0 15px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:520px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);font-size:12px}th{color:var(--muted);font-weight:600}td strong{display:block;font-size:13px}.pill{display:inline-block;border:1px solid #385b57;color:var(--mint);padding:2px 7px;border-radius:20px;font-size:10px}.pill.paused{border-color:#695b37;color:var(--warn)}.pill.archived{border-color:#4a5265;color:#aab6cb}.links{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0 22px}.empty{padding:25px;text-align:center;color:var(--muted);border:1px dashed #35435d;border-radius:10px}.error{color:#ff9eaa;margin:12px 0}.foot{color:#71819d;font-size:11px;margin-top:25px}
+@media(max-width:850px){.stats{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.hero{align-items:flex-start;flex-direction:column}}@media(max-width:480px){.stats{grid-template-columns:1fr 1fr}.stat{font-size:23px}}
+</style></head><body><main>
+<header><div class="crumb">Threads Desk / <b>Agency Overview</b></div><div><span class="muted" id="admin">管理員</span> <a class="btn" href="/">客戶管理</a></div></header>
+<section class="hero"><div><div class="eyebrow">AGENCY OVERVIEW</div><h1>代理商總覽</h1><p>集中查看所有客戶、品牌、已連接帳戶及貼文成效。</p></div><button class="btn primary" id="reload">重新整理</button></section>
+<nav class="links"><a class="btn" href="/brands.html">品牌管理</a><a class="btn" href="/accounts.html">Threads 帳戶</a><a class="btn" href="/analytics.html">貼文分析</a><a class="btn" href="/brand-report.html">品牌成效報告</a><a class="btn" href="/performance.html">成效追蹤</a></nav>
+<div class="stats">
+<div class="card"><small>客戶總數</small><div class="stat" id="clients">—</div></div>
+<div class="card"><small>啟用品牌</small><div class="stat" id="brands">—</div></div>
+<div class="card"><small>已連接 Threads 帳戶</small><div class="stat" id="accounts">—</div></div>
+<div class="card"><small>已發布貼文</small><div class="stat" id="posts">—</div></div>
+</div>
+<div class="grid">
+<section class="card panel"><h2>客戶概況</h2><div id="clientList" class="empty">正在載入…</div></section>
+<section class="card panel"><h2>品牌成效概況</h2><div id="brandList" class="empty">正在載入…</div></section>
+</div>
+<p class="muted" id="updated"></p><div class="error" id="error"></div><div class="foot">Threads Desk · 私人代理商管理工作台。成效數字來自最近一次已保存的 Insights 快照；尚未有快照的貼文會顯示 0。</div>
+</main><script>
+const $=id=>document.getElementById(id);
+const fmt=n=>Number(n||0).toLocaleString("zh-HK");
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(url){const r=await fetch(url,{cache:"no-store"});let d={};try{d=await r.json()}catch{}if(r.status===401){location.replace("/login.html");throw new Error("登入已失效，請重新登入。")}if(!r.ok)throw new Error(d.error||"載入失敗");return d}
+function state(s){return '<span class="pill '+esc(s)+'">'+({active:"啟用中",paused:"暫停",archived:"封存"}[s]||esc(s||"—"))+'</span>'}
+async function load(){ $("error").textContent="";$("reload").disabled=true;try{
+const [me,d]=await Promise.all([api("/api/auth/me"),api("/api/agency/overview")]);
+$("admin").textContent=me.admin?.display_name||me.admin?.email||"管理員";
+const s=d.summary||{};$("clients").textContent=fmt(s.clients);$("brands").textContent=fmt(s.active_brands);$("accounts").textContent=fmt(s.connected_accounts);$("posts").textContent=fmt(s.published_posts);
+const cs=d.clients||[];$("clientList").innerHTML=cs.length?'<div class="table-wrap"><table><thead><tr><th>客戶</th><th>品牌</th><th>帳戶</th><th>已發布</th><th>狀態</th></tr></thead><tbody>'+cs.map(c=>'<tr><td><strong>'+esc(c.client_name)+'</strong><small>'+esc(c.company_name||"")+'</small></td><td>'+fmt(c.brand_count)+'</td><td>'+fmt(c.connected_accounts)+'</td><td>'+fmt(c.published_posts)+'</td><td>'+state(c.status)+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">尚未建立客戶資料</div>';
+const bs=d.brands||[];$("brandList").innerHTML=bs.length?'<div class="table-wrap"><table><thead><tr><th>品牌 / 客戶</th><th>帳戶</th><th>貼文</th><th>瀏覽</th><th>互動</th></tr></thead><tbody>'+bs.map(b=>'<tr><td><strong>'+esc(b.brand_name)+'</strong><small>'+esc(b.client_name)+' · '+state(b.status)+'</small></td><td>'+fmt(b.connected_accounts)+'</td><td>'+fmt(b.published_posts)+'</td><td>'+fmt(b.views)+'</td><td>'+fmt((b.likes||0)+(b.replies||0)+(b.reposts||0)+(b.quotes||0)+(b.shares||0))+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">尚未建立品牌資料</div>';
+$("updated").textContent="資料更新時間："+new Date(d.generated_at||Date.now()).toLocaleString();
+}catch(e){$("error").textContent=e.message;$("clientList").textContent="暫時無法載入";$("brandList").textContent="暫時無法載入"}finally{$("reload").disabled=false}}
+$("reload").addEventListener("click",load);load();
+</script></body></html>
