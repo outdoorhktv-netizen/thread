@@ -19,7 +19,7 @@ export async function onRequestPost(context) {
   }
 
   // Keep the account connected until the admin explicitly confirms that
-  // future scheduled posts associated with this account may be interrupted.
+  // any queued scheduled posts (including overdue posts) may be interrupted.
   const result = await context.env.DB.prepare(`
     UPDATE threads_accounts
     SET threads_user_id = NULL,
@@ -36,7 +36,6 @@ export async function onRequestPost(context) {
           SELECT 1 FROM posts
           WHERE posts.threads_account_id = threads_accounts.id
             AND posts.status = 'scheduled'
-
         )
       )
   `).bind(id, body.confirm_pending === true ? 1 : 0).run();
@@ -52,7 +51,6 @@ export async function onRequestPost(context) {
       FROM posts
       WHERE threads_account_id = ?
         AND status = 'scheduled'
-
     `).bind(id).first();
 
     if (Number(pending?.total || 0) > 0) {
@@ -60,7 +58,7 @@ export async function onRequestPost(context) {
         ok: false,
         error: "pending_scheduled_posts",
         pending_count: Number(pending.total),
-        message: "此帳戶仍有待發布的排程貼文。請確認後再解除連接。"
+        message: "此帳戶仍有尚未處理的排程貼文（包括已到期但尚未發布的貼文）。請確認後再解除連接。"
       }, 409);
     }
     return json({ ok: false, error: "account_not_found" }, 404);
