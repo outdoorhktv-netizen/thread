@@ -84,7 +84,7 @@ export async function onRequestPatch(context) {
       const pending = await context.env.DB.prepare("SELECT COUNT(*) AS n FROM posts WHERE client_id=? AND status='scheduled'").bind(id).first();
       if (Number(pending?.n || 0) > 0) return json({ ok:false, error:"pending_scheduled_posts", pending_count:Number(pending.n), detail:"仍有尚未發布的排程貼文。請先在客戶營運頁處理排程，再封存。" }, 409);
     }
-    if (status === "active" && current.status === "paused") {
+    if (status === "active" && current.status !== "active") {
       const overdue = await context.env.DB.prepare("SELECT COUNT(*) AS n FROM posts WHERE client_id=? AND status='scheduled' AND scheduled_at <= datetime('now')").bind(id).first();
       if (Number(overdue?.n || 0) > 0) {
         fields.push("backlog_hold_before = datetime('now')");
