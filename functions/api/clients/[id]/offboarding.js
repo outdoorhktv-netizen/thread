@@ -58,7 +58,12 @@ export async function onRequestPost({ request, env, params }) {
 
   if (action === "pause") {
     if (state.status === "active") {
-      await env.DB.prepare("UPDATE clients SET status='paused',updated_at=datetime('now') WHERE id=? AND status='active'").bind(id).run();
+      const paused = await env.DB.prepare("UPDATE clients SET status='paused',updated_at=datetime('now') WHERE id=? AND status='active' AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.client_id=clients.id AND p.status='publishing')").bind(id).run();
+      if (!paused.meta?.changes) {
+        const latest = await snapshot(env.DB,id);
+        if (latest?.status === "active" && latest.publishing_count > 0) return json({ ok:false, error:"publishing_in_progress", publishing_count:latest.publishing_count, detail:"仍有貼文正在發布或等待人工核實。請先處理完成，再暫停客戶。" }, 409);
+        return json({ ok:false, error:"client_cannot_be_paused", detail:"客戶狀態已改變，請重新整理後再試。" }, 409);
+      }
     } else if (state.status !== "paused") {
       return json({ ok:false, error:"client_cannot_be_paused", detail:"目前客戶狀態不允許暫停。" }, 409);
     }
