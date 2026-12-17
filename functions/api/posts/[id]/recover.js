@@ -5,6 +5,19 @@ function positiveId(value) {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+function canonicalThreadsPermalink(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (url.protocol !== "https:" ||
+        !["threads.com", "www.threads.com", "threads.net", "www.threads.net"].includes(url.hostname) ||
+        !/\/post\/[^/]+/.test(url.pathname)) return null;
+    const path = url.pathname.replace(/\/+$/, "");
+    return "https://threads.com" + path;
+  } catch {
+    return null;
+  }
+}
+
 export async function onRequestPost({ request, env, params }) {
   const admin = await getAdmin(request, env);
   if (!admin) return json({ ok: false, error: "unauthorized" }, 401);
@@ -22,22 +35,18 @@ export async function onRequestPost({ request, env, params }) {
   if (!stale) return json({ ok: false, error: "recovery_not_available", detail: "貼文仍在發布中，或尚未超過 15 分鐘安全等待時間。請稍後再檢查。" }, 409);
 
   if (action === "confirm_published") {
-    let permalink;
-    try {
-      const u = new URL(String(body.permalink || ""));
-      if (!["threads.com", "www.threads.com", "threads.net", "www.threads.net"].includes(u.hostname) || u.protocol !== "https:" || !u.pathname.includes("/post/")) throw new Error();
-      permalink = u.toString();
-    } catch {
+    const permalink = canonicalThreadsPermalink(body.permalink);
+    if (!permalink) {
       return json({ ok: false, error: "valid_threads_permalink_required", detail: "請輸入有效的 Threads 貼文網址。" }, 400);
     }
     const media = JSON.stringify({ manually_verified: true, permalink });
     const result = await env.DB.prepare(
-      "UPDATE posts SET status='published', remote_post_id=NULL, published_at=datetime('now'), media_json=?, last_error='已由管理員在 Threads 核實發布；未取得 API 貼文 ID。', updated_at=datetime('now') WHERE id=? AND status='publishing' AND updated_at <= datetime('now','-15 minutes')"
+      "UPDATE posts SET status='published', remote_post_id=NULL, published_at=datetime('now'), media_json=?, last_error='已由管理員在 Threads 核實發布；等待歷史同步配對貼文 ID。', updated_at=datetime('now') WHERE id=? AND status='publishing' AND updated_at <= datetime('now','-15 minutes')"
     ).bind(media, id).run();
     if (!result.meta?.changes) return json({ ok: false, error: "recovery_conflict" }, 409);
     await env.DB.prepare("INSERT INTO publish_logs (post_id, outcome, response_summary) VALUES (?, 'success', ?)")
       .bind(id, "Admin verified published on Threads: " + permalink).run();
-    return json({ ok: true, status: "published", manually_verified: true });
+    return json({ ok: true, status: "published", manually_verified: true, awaiting_history_sync: true });
   }
 
   if (action === "confirm_not_published") {
