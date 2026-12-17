@@ -15,16 +15,16 @@ export async function onRequestGet({ request, env, params }) {
   const brandId = Number(params?.id);
   if (!Number.isSafeInteger(brandId) || brandId <= 0) return json({ ok: false, error: "invalid_brand_id" }, 400);
 
-  const brand = await env.DB.prepare(\`
+  const brand = await env.DB.prepare(`
     SELECT b.id, b.client_id, b.brand_name, b.industry, b.preferred_language, c.client_name
     FROM brands b JOIN clients c ON c.id = b.client_id WHERE b.id = ? LIMIT 1
-  \`).bind(brandId).first();
+  `).bind(brandId).first();
   if (!brand) return json({ ok: false, error: "brand_not_found" }, 404);
 
-  const accountResult = await env.DB.prepare(\`
+  const accountResult = await env.DB.prepare(`
     SELECT id, username, access_token_encrypted, granted_scopes, connection_status
     FROM threads_accounts WHERE brand_id = ? ORDER BY id LIMIT 10
-  \`).bind(brandId).all();
+  `).bind(brandId).all();
 
   const accounts = [];
   const allPosts = [];
@@ -45,14 +45,14 @@ export async function onRequestGet({ request, env, params }) {
       continue;
     }
 
-    const local = await env.DB.prepare(\`
+    const local = await env.DB.prepare(`
       SELECT id, post_text, remote_post_id, published_at
       FROM posts
       WHERE threads_account_id = ? AND status = 'published'
         AND remote_post_id IS NOT NULL
         AND COALESCE(media_json, '') NOT LIKE '%REPOST_FACADE%'
       ORDER BY published_at DESC, id DESC LIMIT 50
-    \`).bind(account.id).all();
+    `).bind(account.id).all();
 
     let accountSuccess = 0;
     for (const post of local.results || []) {
