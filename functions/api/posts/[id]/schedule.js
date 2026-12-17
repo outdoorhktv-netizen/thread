@@ -18,7 +18,7 @@ export async function onRequestPost({ request, env, params }) {
   if (timestamp < Date.now() + 60000) return json({ ok: false, error: "schedule_too_soon", detail: "排程時間必須至少比現在晚 1 分鐘。" }, 400);
 
   const post = await env.DB.prepare(`
-    SELECT p.id, p.status, p.post_text, p.threads_account_id,
+    SELECT p.id, p.client_id, p.status, p.post_text, p.threads_account_id,
            c.status AS client_status
     FROM posts p
     JOIN clients c ON c.id = p.client_id
@@ -33,9 +33,9 @@ export async function onRequestPost({ request, env, params }) {
 
   const account = await env.DB.prepare(`
     SELECT id FROM threads_accounts
-    WHERE id = ? AND connection_status = 'connected' AND access_token_encrypted IS NOT NULL
+    WHERE id = ? AND client_id = ? AND connection_status = 'connected' AND access_token_encrypted IS NOT NULL
     LIMIT 1
-  `).bind(post.threads_account_id).first();
+  `).bind(post.threads_account_id, post.client_id).first();
   if (!account) return json({ ok: false, error: "connected_account_required" }, 400);
 
   const utc = new Date(timestamp).toISOString().slice(0, 19).replace("T", " ");
