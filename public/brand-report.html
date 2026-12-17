@@ -34,4 +34,5 @@ async function loadReport(){const id=$("brand").value;if(!id)return;const button
 $("brand").addEventListener("change",loadReport);$("refresh").addEventListener("click",loadReport);
 $("csv").addEventListener("click",()=>{if(!report)return;const headers=["品牌","Threads帳戶","發布時間","貼文","瀏覽","讚好","回覆","轉發","引用","分享"];const rows=report.leaderboard.map(p=>[report.brand.brand_name,p.username,p.published_at,p.post_text,...metricNames.map(([k])=>p.metrics[k]??"")]);const quote=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const csv="\uFEFF"+[headers,...rows].map(row=>row.map(quote).join(",")).join("\r\n");const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="threads-brand-report-"+report.brand.id+".csv";a.click();URL.revokeObjectURL(url);});
 loadBrands().catch(e=>$("message").textContent=e.message);
-</script></body></html>
+</script><script src="/navigation.js" defer></script>
+</body></html>
