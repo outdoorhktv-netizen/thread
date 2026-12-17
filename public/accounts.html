@@ -11,12 +11,12 @@
 <main><div class="top"><div class="crumb">Workspace / <b>帳戶管理</b></div><div class="row"><span class="tag" id="adminTag">管理員</span><button class="btn" id="logoutBtn">登出</button></div></div>
 <section class="hero"><div class="eyebrow">THREADS ACCOUNT MANAGEMENT</div><h1>Threads 帳戶管理</h1><p>集中查看每位客戶已授權連接的 Threads 帳戶。系統不會要求或保存客戶的 Threads 密碼。</p></section>
 <section class="card"><h2 style="font-size:16px;margin:0 0 12px">選擇客戶</h2><div class="row"><select class="field" id="clientSelect"><option value="">請選擇要連接的客戶</option></select><button class="btn primary" id="connectBtn" disabled>＋ 連接 Threads 帳戶</button><button class="btn" id="refreshBtn">重新整理</button></div><div id="accountList" class="list"><div class="empty">正在載入帳戶資料…</div></div><div id="error" class="error"></div><div id="success" class="success"></div></section>
-<section class="notice"><strong>Meta 官方授權連接</strong><br>選擇一位啟用中的客戶，再按「連接 Threads 帳戶」。系統會轉到 Threads 官方授權頁面；授權完成後，Access Token 會在伺服器端加密保存，不會顯示在瀏覽器。</section>
+<section class="notice"><strong>Meta 官方授權連接</strong><br>選擇一位啟用中的客戶，再按「連接 Threads 帳戶」。系統會轉到 Threads 官方授權頁面；授權完成後，Access Token 會在伺服器端加密保存，不會顯示在瀏覽器。長效 Token 一般有效 60 天；可在到期前更新。若 Token 已過期，必須重新連接帳戶。</section>
 <footer>Threads Desk · 帳戶授權及連接管理</footer></main></div>
 <script>
 const $=id=>document.getElementById(id);
 const labels={connected:"已連接",expired:"已過期",error:"連接異常",not_connected:"未連接"};
-async function api(url,options={}){const r=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})},cache:"no-store"});let d={};try{d=await r.json()}catch{}if(r.status===401){location.replace("/login.html");throw new Error("登入已失效，請重新登入。")}if(!r.ok)throw new Error(d.error||"操作失敗，請稍後再試。");return d;}
+async function api(url,options={}){const r=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})},cache:"no-store"});let d={};try{d=await r.json()}catch{}if(r.status===401){location.replace("/login.html");throw new Error("登入已失效，請重新登入。")}if(!r.ok)throw new Error(d.message||d.error||"操作失敗，請稍後再試。");return d;}
 async function loadAdmin(){const d=await api("/api/auth/me");$("adminTag").textContent=d.admin?.display_name||d.admin?.email||"管理員";}
 async function loadClients(){const d=await api("/api/clients");const select=$("clientSelect");select.innerHTML='<option value="">請選擇要連接的客戶</option>'+(d.data||[]).filter(c=>c.status==="active").map(c=>'<option value="'+c.id+'">'+escapeHtml(c.client_name)+'</option>').join("");$("connectBtn").disabled=!select.value;}
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
