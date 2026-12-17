@@ -3,7 +3,9 @@ async function tokenFor(v,e){const p=String(v||"").split(".");if(p.length!==3||p
 function scope(v){try{return JSON.parse(v||"[]").includes("threads_content_publish")}catch{return String(v||"").split(/[ ,]+/).includes("threads_content_publish")}}
 async function log(db,id,outcome,msg){await db.prepare("INSERT INTO publish_logs(post_id,outcome,response_summary) VALUES(?,?,?)").bind(id,outcome,String(msg||"").slice(0,500)).run()}
 async function fail(db,id,msg){await db.prepare("UPDATE posts SET status='failed',last_error=?,updated_at=datetime('now') WHERE id=? AND status IN ('scheduled','publishing')").bind(String(msg||"排程發布失敗").slice(0,500),id).run();await log(db,id,"error",msg)}
+async function failPublishRejection(db,id,msg){await db.prepare("UPDATE posts SET status='failed',media_json=NULL,last_error=?,updated_at=datetime('now') WHERE id=? AND status='publishing'").bind(String(msg||"Threads 明確拒絕發布").slice(0,500),id).run();await log(db,id,"error",msg)}
 async function process(db,r,e){
+ if(r.client_status!=="active")return;
  if(r.connection_status!=="connected"||!r.threads_user_id){await fail(db,r.id,"Threads 帳戶已斷線");return}
  if(!scope(r.granted_scopes)){await fail(db,r.id,"缺少 threads_content_publish 權限");return}
  let token;try{token=await tokenFor(r.access_token_encrypted,e)}catch{await fail(db,r.id,"Token 解密失敗，請重新連接帳戶");return}
@@ -11,16 +13,20 @@ async function process(db,r,e){
  if(!m?.container_id){
   if(m?.scheduler_lock&&Date.now()-Date.parse(m.locked_at||"")<300000)return;
   const lock=JSON.stringify({scheduler_lock:true,locked_at:new Date().toISOString()});
-  const c=await db.prepare("UPDATE posts SET media_json=?,updated_at=datetime('now') WHERE id=? AND status='scheduled' AND (media_json IS NULL OR media_json=?)").bind(lock,r.id,r.media_json).run();if(!c.meta?.changes)return;
+  const c=await db.prepare("UPDATE posts SET media_json=?,updated_at=datetime('now') WHERE id=? AND status='scheduled' AND (media_json IS NULL OR media_json=?) AND EXISTS (SELECT 1 FROM clients c WHERE c.id=posts.client_id AND c.status='active')").bind(lock,r.id,r.media_json).run();if(!c.meta?.changes)return;
   let res,data;try{res=await fetch("https://graph.threads.com/v1.0/"+encodeURIComponent(r.threads_user_id)+"/threads",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({media_type:"TEXT",text:r.post_text,access_token:token})});data=await res.json()}catch{await fail(db,r.id,"無法連接 Threads API");return}
   if(!res.ok||!data?.id){await fail(db,r.id,data?.error?.message||"建立 Threads 容器失敗");return}
   const created=JSON.stringify({container_id:String(data.id),container_created_at:new Date().toISOString()});
   await db.prepare("UPDATE posts SET media_json=?,last_error=NULL,updated_at=datetime('now') WHERE id=? AND status='scheduled' AND media_json=?").bind(created,r.id,lock).run();await log(db,r.id,"started","Scheduler created media container");return
  }
  const ready=Date.parse(m.container_created_at||"")+30000;if(!Number.isFinite(ready)||Date.now()<ready)return;
- const c=await db.prepare("UPDATE posts SET status='publishing',updated_at=datetime('now') WHERE id=? AND status='scheduled' AND media_json=?").bind(r.id,r.media_json).run();if(!c.meta?.changes)return;
+ const c=await db.prepare("UPDATE posts SET status='publishing',updated_at=datetime('now') WHERE id=? AND status='scheduled' AND media_json=? AND EXISTS (SELECT 1 FROM clients c WHERE c.id=posts.client_id AND c.status='active')").bind(r.id,r.media_json).run();if(!c.meta?.changes)return;
  let res,data;try{res=await fetch("https://graph.threads.com/v1.0/"+encodeURIComponent(r.threads_user_id)+"/threads_publish",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({creation_id:String(m.container_id),access_token:token})});data=await res.json()}catch{const msg="發布結果未能確認：Threads API 連線中斷。請先到 Threads 帳戶核實，勿直接重試。";await db.prepare("UPDATE posts SET last_error=?,updated_at=datetime('now') WHERE id=? AND status='publishing'").bind(msg,r.id).run();await log(db,r.id,"error",msg);return}
- if(!res.ok){await fail(db,r.id,data?.error?.message||"Threads 明確拒絕發布");return}
+ if(!res.ok){
+  const message=data?.error?.message||"Threads 拒絕發布";
+  if(res.status===408||res.status>=500){const detail="Meta 回應 HTTP "+res.status+"；伺服器錯誤或逾時不能證明貼文沒有發布。請先到 Threads 帳戶核實，勿直接重試。";await db.prepare("UPDATE posts SET last_error=?,updated_at=datetime('now') WHERE id=? AND status='publishing'").bind(detail,r.id).run();await log(db,r.id,"error","Publish outcome unknown (HTTP "+res.status+"); manual verification required.");return}
+  await failPublishRejection(db,r.id,message);return
+ }
  if(!data?.id){const msg="Threads 回應未包含貼文 ID，發布結果未能確認。請先到 Threads 帳戶核實，勿直接重試。";await db.prepare("UPDATE posts SET last_error=?,updated_at=datetime('now') WHERE id=? AND status='publishing'").bind(msg,r.id).run();await log(db,r.id,"error",msg);return}
  await db.prepare("UPDATE posts SET status='published',remote_post_id=?,published_at=datetime('now'),last_error=NULL,updated_at=datetime('now') WHERE id=? AND status='publishing'").bind(String(data.id),r.id).run();await log(db,r.id,"success","Scheduler published post "+String(data.id))
 }
@@ -55,7 +61,7 @@ async function captureSnapshots(e){
 }
 
 async function run(e){
- const q=await e.DB.prepare("SELECT p.id,p.post_text,p.status,p.media_json,a.threads_user_id,a.access_token_encrypted,a.granted_scopes,a.connection_status FROM posts p JOIN threads_accounts a ON a.id=p.threads_account_id AND a.client_id=p.client_id JOIN clients c ON c.id=p.client_id WHERE p.status='scheduled' AND p.scheduled_at<=datetime('now') AND c.status='active' AND (c.backlog_hold_before IS NULL OR datetime(p.scheduled_at) > datetime(c.backlog_hold_before)) ORDER BY p.scheduled_at LIMIT 10").all();
+ const q=await e.DB.prepare("SELECT p.id,p.post_text,p.status,p.media_json,a.threads_user_id,a.access_token_encrypted,a.granted_scopes,a.connection_status,c.status AS client_status FROM posts p JOIN threads_accounts a ON a.id=p.threads_account_id AND a.client_id=p.client_id JOIN clients c ON c.id=p.client_id WHERE p.status='scheduled' AND p.scheduled_at<=datetime('now') AND c.status='active' AND (c.backlog_hold_before IS NULL OR datetime(p.scheduled_at) > datetime(c.backlog_hold_before)) ORDER BY p.scheduled_at LIMIT 10").all();
  for(const r of q.results||[]){try{await process(e.DB,r,e)}catch(err){const current=await e.DB.prepare("SELECT status FROM posts WHERE id=?").bind(r.id).first();if(current?.status==="publishing"){const msg="發布程序中斷，結果未能確認。請先到 Threads 帳戶核實，勿直接重試。";await e.DB.prepare("UPDATE posts SET last_error=?,updated_at=datetime('now') WHERE id=? AND status='publishing'").bind(msg,r.id).run();await log(e.DB,r.id,"error",msg)}else{await fail(e.DB,r.id,err?.message||"Scheduler error")}}}
 }
 export default {async scheduled(event,env,ctx){ctx.waitUntil(event.cron==="0 */6 * * *"?captureSnapshots(env):run(env))},async fetch(){return new Response("Threads Desk Scheduler is running.")}}
