@@ -4,7 +4,7 @@ import { encryptThreadsToken } from "../_crypto.js";
 const GRAPH = "https://graph.threads.com/v1.0";
 
 function redirectToAccounts(request, status) {
-  const url = new URL("/accounts.html", request.url);
+  const url = new URL("/connect-complete.html", request.url);
   url.searchParams.set("oauth", status);
   return Response.redirect(url, 303);
 }
