@@ -6,7 +6,7 @@ export async function onRequestGet({ request, env }) {
 
   const url = new URL(request.url);
   const month = url.searchParams.get("month") || new Date().toISOString().slice(0, 7);
-  if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return json({ ok: false, error: "invalid_month" }, 400);
   }
 
