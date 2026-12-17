@@ -23,8 +23,38 @@ async function process(db,r,e){
  if(!res.ok||!data?.id){await fail(db,r.id,data?.error?.message||"Threads 發布失敗");return}
  await db.prepare("UPDATE posts SET status='published',remote_post_id=?,published_at=datetime('now'),last_error=NULL,updated_at=datetime('now') WHERE id=? AND status='publishing'").bind(String(data.id),r.id).run();await log(db,r.id,"success","Scheduler published post "+String(data.id))
 }
+
+async function captureSnapshots(e){
+ const slotDate=new Date();slotDate.setUTCHours(Math.floor(slotDate.getUTCHours()/6)*6,0,0,0);
+ const capturedAt=slotDate.toISOString().slice(0,19).replace("T"," ");
+ const accounts=await e.DB.prepare("SELECT id,threads_user_id,access_token_encrypted FROM threads_accounts WHERE connection_status='connected' AND threads_user_id IS NOT NULL AND access_token_encrypted IS NOT NULL AND (granted_scopes LIKE '%threads_manage_insights%')").all();
+ for(const account of accounts.results||[]){
+  let token;try{token=await tokenFor(account.access_token_encrypted,e)}catch{continue}
+  const posts=await e.DB.prepare("SELECT id,remote_post_id FROM posts WHERE threads_account_id=? AND status='published' AND remote_post_id IS NOT NULL ORDER BY published_at DESC LIMIT 50").bind(account.id).all();
+  for(const post of posts.results||[]){
+   try{
+    const u=new URL("https://graph.threads.com/v1.0/"+encodeURIComponent(post.remote_post_id)+"/insights");
+    u.searchParams.set("metric","views,likes,replies,reposts,quotes,shares");u.searchParams.set("access_token",token);
+    const response=await fetch(u.toString());const payload=await response.json();
+    if(!response.ok||!Array.isArray(payload?.data))continue;
+    const values=Object.fromEntries(["views","likes","replies","reposts","quotes","shares"].map(k=>{
+     const item=payload.data.find(x=>x.name===k);const n=Number(item?.values?.[0]?.value??item?.total_value?.value);
+     return [k,Number.isFinite(n)?n:null];
+    }));
+    await e.DB.prepare(`INSERT INTO post_insight_snapshots
+     (post_id,threads_account_id,remote_post_id,captured_at,views,likes,replies,reposts,quotes,shares)
+     VALUES(?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT(post_id,captured_at) DO UPDATE SET
+     views=excluded.views,likes=excluded.likes,replies=excluded.replies,
+     reposts=excluded.reposts,quotes=excluded.quotes,shares=excluded.shares`)
+     .bind(post.id,account.id,post.remote_post_id,capturedAt,values.views,values.likes,values.replies,values.reposts,values.quotes,values.shares).run();
+   }catch{}
+  }
+ }
+}
+
 async function run(e){
  const q=await e.DB.prepare("SELECT p.id,p.post_text,p.status,p.media_json,a.threads_user_id,a.access_token_encrypted,a.granted_scopes,a.connection_status FROM posts p JOIN threads_accounts a ON a.id=p.threads_account_id AND a.client_id=p.client_id JOIN clients c ON c.id=p.client_id WHERE p.status='scheduled' AND p.scheduled_at<=datetime('now') AND c.status='active' ORDER BY p.scheduled_at LIMIT 10").all();
  for(const r of q.results||[]){try{await process(e.DB,r,e)}catch(err){await fail(e.DB,r.id,err?.message||"Scheduler error")}}
 }
-export default {async scheduled(_event,env,ctx){ctx.waitUntil(run(env))},async fetch(){return new Response("Threads Desk Scheduler is running.")}}
+export default {async scheduled(event,env,ctx){ctx.waitUntil(event.cron==="0 */6 * * *"?captureSnapshots(env):run(env))},async fetch(){return new Response("Threads Desk Scheduler is running.")}}
