@@ -115,7 +115,7 @@ The container is stored in `posts.media_json`; it is not itself a post status.
 
 The active deployed entry point is `scheduler/index.js`, configured by `scheduler/wrangler.toml`. It runs every minute for publishing and every six hours for insight snapshots.
 
-There is also a legacy alternate implementation at `scheduler/worker.js` with `wrangler-scheduler.toml`. It has different publishing behavior and does not include six-hour snapshots. Do not deploy that alternate config accidentally; keep the active Worker bound to `scheduler/wrangler.toml`.
+The legacy source file `scheduler/worker.js` remains for historical reference. Both `scheduler/wrangler.toml` and the compatibility config `wrangler-scheduler.toml` now point to the active `scheduler/index.js` implementation and include the publishing and six-hour insights schedules. Do not deploy `scheduler/worker.js` directly.
 
 **UX contract**
 - A scheduler failure must identify whether it was a definite rejection or an unknown publish outcome.
