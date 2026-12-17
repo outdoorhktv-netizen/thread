@@ -78,6 +78,20 @@ export async function onRequestPatch(context) {
     if (!["active", "paused", "archived"].includes(status)) {
       return json({ ok: false, error: "invalid_status" }, 400);
     }
+    const current = await context.env.DB.prepare("SELECT status FROM clients WHERE id=?").bind(id).first();
+    if (!current) return json({ ok: false, error: "client_not_found" }, 404);
+    if (status === "archived") {
+      const pending = await context.env.DB.prepare("SELECT COUNT(*) AS n FROM posts WHERE client_id=? AND status='scheduled'").bind(id).first();
+      if (Number(pending?.n || 0) > 0) return json({ ok:false, error:"pending_scheduled_posts", pending_count:Number(pending.n), detail:"仍有尚未發布的排程貼文。請先在客戶營運頁處理排程，再封存。" }, 409);
+    }
+    if (status === "active" && current.status !== "active") {
+      const overdue = await context.env.DB.prepare("SELECT COUNT(*) AS n FROM posts WHERE client_id=? AND status='scheduled' AND scheduled_at <= datetime('now')").bind(id).first();
+      if (Number(overdue?.n || 0) > 0) {
+        fields.push("backlog_hold_before = datetime('now')");
+      } else {
+        fields.push("backlog_hold_before = NULL");
+      }
+    }
     fields.push("status = ?");
     values.push(status);
   }
