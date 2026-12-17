@@ -25,7 +25,7 @@ export async function onRequestPost({ request, env, params }) {
     let permalink;
     try {
       const u = new URL(String(body.permalink || ""));
-      if (!["threads.com", "www.threads.com", "threads.net", "www.threads.net"].includes(u.hostname) || u.protocol !== "https:") throw new Error();
+      if (!["threads.com", "www.threads.com", "threads.net", "www.threads.net"].includes(u.hostname) || u.protocol !== "https:" || !u.pathname.includes("/post/")) throw new Error();
       permalink = u.toString();
     } catch {
       return json({ ok: false, error: "valid_threads_permalink_required", detail: "請輸入有效的 Threads 貼文網址。" }, 400);
