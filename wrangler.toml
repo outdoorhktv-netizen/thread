@@ -1,4 +1,3 @@
-
 name = "threads-desk"
 pages_build_output_dir = "./public"
 compatibility_date = "2026-12-16"
@@ -6,7 +5,7 @@ compatibility_date = "2026-12-16"
 [vars]
 THREADS_APP_ID = "1043126371456945"
 THREADS_REDIRECT_URI = "https://thread-9cd.pages.dev/api/accounts/oauth/callback"
-THREADS_SCOPES = "threads_basic,threads_content_publish"
+THREADS_SCOPES = "threads_basic,threads_content_publish,threads_manage_insights"
 
 [[d1_databases]]
 binding = "DB"
