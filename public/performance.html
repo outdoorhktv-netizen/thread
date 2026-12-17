@@ -18,4 +18,5 @@ $("list").innerHTML=d.data.map(p=>{const ms=p.milestones||{};const milestone=(k,
 async function load(){selected=$("account").value;if(!selected){$("list").innerHTML='<div class="empty">請選擇帳戶。</div>';return;}$("status").textContent="正在讀取快照…";try{const d=await api("/api/performance-history?account_id="+encodeURIComponent(selected));render(d);$("status").textContent=d.total_posts+" 篇貼文已有快照紀錄。每 6 小時更新一次。";}catch(e){$("status").textContent=e.message;}}
 async function start(){try{const d=await api("/api/accounts");const rows=(d.data||[]).filter(a=>a.connection_status==="connected"&&String(a.granted_scopes||"").split(/[ ,]+/).includes("threads_manage_insights"));$("account").innerHTML='<option value="">請選擇帳戶</option>'+rows.map(a=>'<option value="'+a.id+'">@'+esc(a.username||"Threads")+' · '+esc(a.client_name)+'</option>').join("");if(!rows.length)$("account").innerHTML='<option value="">沒有可用的 Insights 帳戶</option>';}catch(e){$("status").textContent=e.message;}}
 $("account").addEventListener("change",load);$("reload").addEventListener("click",load);start();
-</script></main></body></html>
+</script></main><script src="/navigation.js" defer></script>
+</body></html>
