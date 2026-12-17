@@ -1,7 +1,7 @@
 (() => {
   const links = [
     { group: "總覽", items: [["/", "總覽 Dashboard"], ["/agency.html", "Agency 總覽"]] },
-    { group: "客戶及品牌", items: [["/client-operations.html", "客戶營運安全"], ["/client-offboarding.html", "客戶結束服務"], ["/brands.html", "品牌管理"], ["/brand-report.html", "品牌成效報告"]] },
+    { group: "客戶及品牌", items: [["/#clients", "客戶資料管理"], ["/client-operations.html", "客戶營運安全"], ["/client-offboarding.html", "客戶結束服務"], ["/brands.html", "品牌管理"], ["/brand-report.html", "品牌成效報告"]] },
     { group: "Threads 工作台", items: [["/accounts.html", "Threads 帳戶"], ["/posts.html", "貼文管理"], ["/bulk-import.html", "批量匯入草稿"], ["/schedule.html", "發布日曆"]] },
     { group: "數據分析", items: [["/analytics.html", "發布成效分析"], ["/performance.html", "成效追蹤"]] }
   ];
