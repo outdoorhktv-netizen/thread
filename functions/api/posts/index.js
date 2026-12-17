@@ -52,7 +52,8 @@ export async function onRequestGet({ request, env }) {
       has_publish_container: Boolean(container?.container_id),
       container_ready: Number.isFinite(created) && now - created >= 30000,
       container_ready_at: Number.isFinite(created) ? new Date(created + 30000).toISOString() : null,
-      last_error: row.last_error, created_at: row.created_at, updated_at: row.updated_at
+      last_error: row.last_error, created_at: row.created_at, updated_at: row.updated_at,
+      publish_recovery_required: row.status === "publishing" && Number.isFinite(Date.parse(String(row.updated_at || "").replace(" ", "T") + "Z")) && Date.now() - Date.parse(String(row.updated_at || "").replace(" ", "T") + "Z") >= 15 * 60 * 1000
     };
   });
   return json({ ok: true, total: data.length, data });

@@ -68,20 +68,29 @@ export async function onRequestPost({ request, env, params }) {
     });
     data = await response.json();
   } catch {
-    await env.DB.prepare("UPDATE posts SET status = 'failed', last_error = ?, updated_at = datetime('now') WHERE id = ?")
-      .bind("Threads API 暫時無法連接；發布結果未能確認，請先到 Threads 帳戶確認是否已發布，再決定是否重新準備。", id).run();
-    return json({ ok: false, error: "threads_api_unavailable", detail: "發布結果未能確認。請先檢查 Threads，避免重複發布。" }, 502);
+    await env.DB.prepare("UPDATE posts SET last_error = ?, updated_at = datetime('now') WHERE id = ? AND status = 'publishing'")
+      .bind("Threads API 暫時無法連接；發布結果未能確認。請先到 Threads 帳戶核實，勿直接重試。", id).run();
+    await env.DB.prepare("INSERT INTO publish_logs (post_id, outcome, response_summary) VALUES (?, 'error', ?)")
+      .bind(id, "Publish outcome unknown; manual verification required.").run();
+    return json({ ok: false, error: "publish_outcome_unknown", detail: "發布結果未能確認。請先檢查 Threads，避免重複發布。", needs_manual_review: true }, 502);
   }
 
-  if (!response.ok || !data?.id) {
-    const message = data?.error?.message || "Meta 未能發布貼文。";
+  if (!response.ok) {
+    const message = data?.error?.message || "Meta 明確拒絕發布貼文。";
     // A definite Meta rejection makes this container unsuitable for a retry.
-    // Clear it so the next Prepare action creates a fresh container.
-    await env.DB.prepare("UPDATE posts SET status = 'failed', media_json = NULL, last_error = ?, updated_at = datetime('now') WHERE id = ?")
+    await env.DB.prepare("UPDATE posts SET status = 'failed', media_json = NULL, last_error = ?, updated_at = datetime('now') WHERE id = ? AND status = 'publishing'")
       .bind(message.slice(0, 500), id).run();
     await env.DB.prepare("INSERT INTO publish_logs (post_id, outcome, response_summary) VALUES (?, 'error', ?)")
       .bind(id, message.slice(0, 500)).run();
     return json({ ok: false, error: "publish_failed", detail: message.slice(0, 300), retry_requires_prepare: true }, 502);
+  }
+  if (!data?.id) {
+    const message = "Threads 回應未包含貼文 ID，發布結果未能確認。請先到 Threads 帳戶核實，勿直接重試。";
+    await env.DB.prepare("UPDATE posts SET last_error = ?, updated_at = datetime('now') WHERE id = ? AND status = 'publishing'")
+      .bind(message, id).run();
+    await env.DB.prepare("INSERT INTO publish_logs (post_id, outcome, response_summary) VALUES (?, 'error', ?)")
+      .bind(id, "Publish response lacked a post ID; manual verification required.").run();
+    return json({ ok: false, error: "publish_outcome_unknown", detail: message, needs_manual_review: true }, 502);
   }
 
   await env.DB.prepare(`
