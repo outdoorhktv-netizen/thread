@@ -25,4 +25,5 @@ async function refresh(){if(!$("client").value){$("summary").textContent="請選
 async function act(action){if(busy||!selected)return;const prompts={pause:"暫停此客戶？這會阻止 Scheduler 處理其排程。",cancel_scheduled:"確定取消所有尚未發布的排程？它們會退回草稿，文字及歷史記錄保留。",disconnect_accounts:"確定解除此客戶所有 Threads 帳戶連接並清除系統保存的 Token？客戶仍需在 Meta 端自行撤銷 App 授權。",complete:"確定結束服務並封存此客戶？歷史貼文、草稿及分析資料會保留。"};if(!confirm(prompts[action]))return;busy=true;$("message").textContent="正在處理…";try{const flags={cancel_scheduled:{confirm_cancel:true},disconnect_accounts:{confirm_disconnect:true},complete:{confirm_archive:true}};await api("/api/clients/"+selected.id+"/offboarding",{method:"POST",body:JSON.stringify({action,...(flags[action]||{})})});$("message").textContent="操作完成。";await refresh();}catch(e){$("message").textContent=e.message;try{await refresh()}catch{}}finally{busy=false;}}
 $("client").addEventListener("change",()=>{ $("message").textContent="";refresh().catch(e=>$("message").textContent=e.message);});
 loadClients().catch(e=>$("message").textContent=e.message);
-</script></body></html>
+</script><script src="/navigation.js" defer></script>
+</body></html>
