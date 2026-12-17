@@ -17,8 +17,17 @@ export async function onRequestPost({ request, env, params }) {
   if (!Number.isFinite(timestamp)) return json({ ok: false, error: "invalid_schedule_time", detail: "請選擇有效的發布日期及時間。" }, 400);
   if (timestamp < Date.now() + 60000) return json({ ok: false, error: "schedule_too_soon", detail: "排程時間必須至少比現在晚 1 分鐘。" }, 400);
 
-  const post = await env.DB.prepare("SELECT id, status, post_text, threads_account_id FROM posts WHERE id = ? LIMIT 1").bind(id).first();
+  const post = await env.DB.prepare(`
+    SELECT p.id, p.status, p.post_text, p.threads_account_id,
+           c.status AS client_status
+    FROM posts p
+    JOIN clients c ON c.id = p.client_id
+    WHERE p.id = ? LIMIT 1
+  `).bind(id).first();
   if (!post) return json({ ok: false, error: "post_not_found" }, 404);
+  if (post.client_status !== "active") {
+    return json({ ok: false, error: "client_inactive", detail: "此客戶已暫停或封存，請先恢復客戶狀態再安排發布。" }, 409);
+  }
   if (!["draft", "failed", "scheduled"].includes(post.status)) return json({ ok: false, error: "post_not_schedulable" }, 409);
   if (!post.threads_account_id || !String(post.post_text || "").trim()) return json({ ok: false, error: "post_incomplete" }, 400);
 
