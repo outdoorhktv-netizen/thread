@@ -18,7 +18,7 @@ export async function onRequestPost({ request, env, params }) {
   if (timestamp < Date.now() + 60000) return json({ ok: false, error: "schedule_too_soon", detail: "排程時間必須至少比現在晚 1 分鐘。" }, 400);
 
   const post = await env.DB.prepare(`
-    SELECT p.id, p.status, p.post_text, p.threads_account_id,
+    SELECT p.id, p.client_id, p.status, p.post_text, p.threads_account_id,
            c.status AS client_status
     FROM posts p
     JOIN clients c ON c.id = p.client_id
