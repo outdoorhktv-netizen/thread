@@ -29,4 +29,5 @@ async function loadBrands(){const id=$("client").value;if(!id){$("brandList").in
 $("client").addEventListener("change",loadBrands);
 $("form").addEventListener("submit",async e=>{e.preventDefault();const button=$("save");button.disabled=true;button.textContent="儲存中…";$("message").textContent="";const body=Object.fromEntries(new FormData(e.currentTarget).entries());body.client_id=Number($("client").value);try{await api("/api/brands",{method:"POST",body:JSON.stringify(body)});e.currentTarget.reset();$("message").className="success";$("message").textContent="品牌已建立。";await loadBrands();}catch(err){$("message").className="error";$("message").textContent=err.message;}finally{button.disabled=false;button.textContent="新增品牌";}});
 load().catch(e=>$("message").textContent=e.message);
-</script></body></html>
+</script><script src="/navigation.js" defer></script>
+</body></html>
