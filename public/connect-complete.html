@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101522"><title>Threads 授權結果 · Threads Desk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0b1020;color:#eef3ff;font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}.card{width:min(560px,100%);padding:30px;border:1px solid #27334a;border-radius:18px;background:#121a2b}.muted{color:#91a0b8}.status{margin:18px 0;padding:14px;border-radius:10px;background:#19243a}.btn{display:inline-block;margin-top:12px;padding:10px 15px;border-radius:9px;background:#a69aff;color:#11152a;text-decoration:none;font-weight:700}
+</style></head>
+<body><main class="card"><div class="muted">THREADS DESK · META OFFICIAL AUTHORIZATION</div><h1>Threads 授權結果</h1><div id="result" class="status">正在確認授權結果…</div><p class="muted">Threads Desk 不會取得或保存你的 Threads 密碼。授權後，帳戶 Token 會在管理平台伺服器端加密保存。</p><a class="btn" href="/accounts.html">返回 Threads Desk</a></main>
+<script>
+const status=new URLSearchParams(location.search).get("oauth");
+const messages={connected:"授權成功！Threads 帳戶已連接。你可以通知服務管理員完成後續設定。",connected_basic_only:"帳戶已連接，但尚未授予發布權限。請聯絡服務管理員檢查 Meta 授權設定。",permission_check_failed:"Meta 權限核實未能完成，帳戶資料未更新。請聯絡服務管理員。",basic_permission_missing:"Meta 未授予必要的基本資料權限，帳戶未連接。",cancelled:"你已取消授權，帳戶未連接。",invalid_callback:"授權回傳資料不完整，請重新向服務管理員索取連結。",not_configured:"服務暫時未完成 OAuth 設定，請聯絡服務管理員。",state_expired:"此授權連結已逾時或已使用。請向服務管理員索取新的連結。",token_exchange_failed:"Threads 授權碼交換失敗，請向服務管理員索取新的連結。",long_token_exchange_failed:"長效授權交換失敗，請聯絡服務管理員。",profile_lookup_failed:"無法讀取 Threads 個人資料，請檢查授權後重試。",connection_failed:"連接未能完成，請聯絡服務管理員。"};
+document.getElementById("result").textContent=messages[status]||"未能確認授權結果，請聯絡服務管理員。";
+</script></body></html>
