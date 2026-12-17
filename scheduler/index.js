@@ -55,7 +55,7 @@ async function captureSnapshots(e){
 }
 
 async function run(e){
- const q=await e.DB.prepare("SELECT p.id,p.post_text,p.status,p.media_json,a.threads_user_id,a.access_token_encrypted,a.granted_scopes,a.connection_status FROM posts p JOIN threads_accounts a ON a.id=p.threads_account_id AND a.client_id=p.client_id JOIN clients c ON c.id=p.client_id WHERE p.status='scheduled' AND p.scheduled_at<=datetime('now') AND c.status='active' ORDER BY p.scheduled_at LIMIT 10").all();
+ const q=await e.DB.prepare("SELECT p.id,p.post_text,p.status,p.media_json,a.threads_user_id,a.access_token_encrypted,a.granted_scopes,a.connection_status FROM posts p JOIN threads_accounts a ON a.id=p.threads_account_id AND a.client_id=p.client_id JOIN clients c ON c.id=p.client_id WHERE p.status='scheduled' AND p.scheduled_at<=datetime('now') AND c.status='active' AND (c.backlog_hold_before IS NULL OR p.scheduled_at > c.backlog_hold_before) ORDER BY p.scheduled_at LIMIT 10").all();
  for(const r of q.results||[]){try{await process(e.DB,r,e)}catch(err){const current=await e.DB.prepare("SELECT status FROM posts WHERE id=?").bind(r.id).first();if(current?.status==="publishing"){const msg="發布程序中斷，結果未能確認。請先到 Threads 帳戶核實，勿直接重試。";await e.DB.prepare("UPDATE posts SET last_error=?,updated_at=datetime('now') WHERE id=? AND status='publishing'").bind(msg,r.id).run();await log(e.DB,r.id,"error",msg)}else{await fail(e.DB,r.id,err?.message||"Scheduler error")}}}
 }
 export default {async scheduled(event,env,ctx){ctx.waitUntil(event.cron==="0 */6 * * *"?captureSnapshots(env):run(env))},async fetch(){return new Response("Threads Desk Scheduler is running.")}}
