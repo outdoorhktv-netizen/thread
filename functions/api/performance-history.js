@@ -1,4 +1,4 @@
-import { getAdmin, json } from "../auth/_auth.js";
+import { getAdmin, json } from "./auth/_auth.js";
 
 export async function onRequestGet({ request, env }) {
   const admin = await getAdmin(request, env);
@@ -39,7 +39,9 @@ export async function onRequestGet({ request, env }) {
     const latest = post.snapshots[post.snapshots.length - 1] || null;
     const milestones = {};
     for (const [label, hours] of [["24h", 24], ["7d", 168], ["30d", 720]]) {
-      const target = Date.parse(String(post.published_at || "").replace(" ", "T") + "Z") + hours * 3600000;
+      const publishedValue = String(post.published_at || "");
+      const publishedTime = Date.parse(publishedValue.includes("T") ? publishedValue : publishedValue.replace(" ", "T") + "Z");
+      const target = publishedTime + hours * 3600000;
       const snap = post.snapshots.find(s => Date.parse(s.captured_at.replace(" ", "T") + "Z") >= target);
       milestones[label] = snap ? { captured_at: snap.captured_at, views: snap.views, likes: snap.likes, replies: snap.replies, reposts: snap.reposts, quotes: snap.quotes, shares: snap.shares } : null;
     }
