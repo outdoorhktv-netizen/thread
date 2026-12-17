@@ -23,7 +23,36 @@ function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;",
 function tokenExpiryDays(value){if(!value)return null;const date=new Date(String(value).replace(" ","T")+"Z");if(!Number.isFinite(date.getTime()))return null;return Math.ceil((date.getTime()-Date.now())/86400000);}
 function tokenExpiryLabel(value){const days=tokenExpiryDays(value);return days===null?"Token 到期時間未知":days<=0?"Token 已到期，請重新連接":days<=14?"Token 約 "+days+" 天後到期，建議立即更新":"Token 約 "+days+" 天後到期";}
 async function refreshToken(id,button){if(!confirm("要向 Meta 更新這個帳戶的長效 Token？此操作不會發布貼文。"))return;button.disabled=true;button.textContent="更新中…";$("error").textContent="";$("success").textContent="";try{const d=await api("/api/accounts/"+id+"/refresh-token",{method:"POST"});$("success").textContent="Token 已成功更新，新到期日："+d.token_expires_at+" UTC";await loadAccounts();}catch(e){$("error").textContent=e.message;button.disabled=false;button.textContent="更新 Token";}}
-async function loadAccounts(){ $("error").textContent="";$("success").textContent="";$("accountList").innerHTML='<div class="empty">正在載入…</div>';try{const id=$("clientSelect").value;const d=await api("/api/accounts"+(id?"?client_id="+encodeURIComponent(id):""));const rows=d.data||[];if(!rows.length){$("accountList").innerHTML='<div class="empty"><strong>目前沒有已連接的 Threads 帳戶</strong>請先選擇客戶，之後可透過官方授權流程連接。</div>';return;}$("accountList").innerHTML=rows.map(a=>'<div class="account"><div><strong>@'+escapeHtml(a.username||"尚未取得帳戶名稱")+'</strong><small>'+escapeHtml(a.client_name)+' · 帳戶 ID：'+escapeHtml(a.threads_user_id||"—")+'</small><br><span class="state '+escapeHtml(a.connection_status)+(tokenExpiryDays(a.token_expires_at)!==null&&tokenExpiryDays(a.token_expires_at)<=0?" expired":tokenExpiryDays(a.token_expires_at)!==null&&tokenExpiryDays(a.token_expires_at)<=14?" warning":"")+'">'+(labels[a.connection_status]||"未知狀態")+'</span>'+(a.token_expires_at?'<br><small>'+escapeHtml(tokenExpiryLabel(a.token_expires_at))+'</small>':'')+'</div><div class="row">'+(a.connection_status==="connected"?'<button class="btn" data-refresh-token="'+a.id+'">更新 Token</button>':'')+(a.connection_status==="not_connected"?"":'<button class="btn" data-disconnect="'+a.id+'">解除連接</button>')+'</div></div>').join("");$("accountList").querySelectorAll("[data-disconnect]").forEach(b=>b.addEventListener("click",()=>disconnect(Number(b.dataset.disconnect),b)));$("accountList").querySelectorAll("[data-refresh-token]").forEach(b=>b.addEventListener("click",()=>refreshToken(Number(b.dataset.refreshToken),b)));}catch(e){$("accountList").innerHTML='<div class="empty">無法載入帳戶資料。</div>';$("error").textContent=e.message;}}
+async function loadBrandsForClient(clientId){
+  const d=await api("/api/brands?client_id="+encodeURIComponent(clientId));
+  return (d.data||[]).filter(b=>b.status==="active");
+}
+async function assignBrand(accountId,select){
+  select.disabled=true;$("error").textContent="";$("success").textContent="";
+  try{await api("/api/accounts/"+accountId+"/brand",{method:"PATCH",body:JSON.stringify({brand_id:select.value?Number(select.value):null})});$("success").textContent="品牌配對已儲存。";}
+  catch(e){$("error").textContent=e.message;await loadAccounts();}
+  finally{select.disabled=false;}
+}
+async function loadAccounts(){
+  $("error").textContent="";$("success").textContent="";$("accountList").innerHTML='<div class="empty">正在載入…</div>';
+  try{
+    const id=$("clientSelect").value;
+    const d=await api("/api/accounts"+(id?"?client_id="+encodeURIComponent(id):""));
+    const rows=d.data||[];
+    if(!rows.length){$("accountList").innerHTML='<div class="empty"><strong>目前沒有已連接的 Threads 帳戶</strong>請先選擇客戶，之後可透過官方授權流程連接。</div>';return;}
+    const clientIds=[...new Set(rows.map(a=>a.client_id))];
+    const brandEntries=await Promise.all(clientIds.map(async clientId=>[clientId,await loadBrandsForClient(clientId)]));
+    const brandsByClient=new Map(brandEntries);
+    $("accountList").innerHTML=rows.map(a=>{
+      const brands=brandsByClient.get(a.client_id)||[];
+      const options='<option value="">未指定品牌</option>'+brands.map(b=>'<option value="'+b.id+'"'+(Number(a.brand_id)===Number(b.id)?' selected':'')+'>'+escapeHtml(b.brand_name)+'</option>').join("");
+      return '<div class="account"><div><strong>@'+escapeHtml(a.username||"尚未取得帳戶名稱")+'</strong><small>'+escapeHtml(a.client_name)+' · 帳戶 ID：'+escapeHtml(a.threads_user_id||"—")+'</small><br><span class="state '+escapeHtml(a.connection_status)+(tokenExpiryDays(a.token_expires_at)!==null&&tokenExpiryDays(a.token_expires_at)<=0?" expired":tokenExpiryDays(a.token_expires_at)!==null&&tokenExpiryDays(a.token_expires_at)<=14?" warning":"")+'">'+(labels[a.connection_status]||"未知狀態")+'</span>'+(a.token_expires_at?'<br><small>'+escapeHtml(tokenExpiryLabel(a.token_expires_at))+'</small>':'')+'<br><small>所屬品牌</small><br><select class="field" data-brand-account="'+a.id+'" style="max-width:300px">'+options+'</select></div><div class="row">'+(a.connection_status==="connected"?'<button class="btn" data-refresh-token="'+a.id+'">更新 Token</button>':'')+(a.connection_status==="not_connected"?"":'<button class="btn" data-disconnect="'+a.id+'">解除連接</button>')+'</div></div>';
+    }).join("");
+    $("accountList").querySelectorAll("[data-disconnect]").forEach(b=>b.addEventListener("click",()=>disconnect(Number(b.dataset.disconnect),b)));
+    $("accountList").querySelectorAll("[data-refresh-token]").forEach(b=>b.addEventListener("click",()=>refreshToken(Number(b.dataset.refreshToken),b)));
+    $("accountList").querySelectorAll("[data-brand-account]").forEach(s=>s.addEventListener("change",()=>assignBrand(Number(s.dataset.brandAccount),s)));
+  }catch(e){$("accountList").innerHTML='<div class="empty">無法載入帳戶資料。</div>';$("error").textContent=e.message;}
+}
 async function disconnect(id,button){if(!confirm("確定解除這個 Threads 帳戶的連接？系統會清除已儲存的 Token，但不會刪除客戶資料或 Threads 帳戶。"))return;button.disabled=true;$("error").textContent="";try{try{await api("/api/accounts/"+id+"/disconnect",{method:"POST",body:JSON.stringify({})});}catch(e){if(e.code!=="pending_scheduled_posts")throw e;const count=Number(e.pendingCount||0);const confirmed=confirm("此帳戶仍有 "+count+" 篇未來排程貼文。解除連接後，這些貼文將無法由 Threads Desk 自動發布。\n\n仍要解除連接嗎？");if(!confirmed){button.disabled=false;return;}await api("/api/accounts/"+id+"/disconnect",{method:"POST",body:JSON.stringify({confirm_pending:true})});}$("success").textContent="已解除連接，並清除本平台儲存的 Token。";await loadAccounts();}catch(e){$("error").textContent=e.message;button.disabled=false;}}
 $("clientSelect").addEventListener("change",()=>{$("connectBtn").disabled=!$("clientSelect").value;loadAccounts()});$("refreshBtn").addEventListener("click",loadAccounts);
 $("connectBtn").addEventListener("click",async()=>{const clientId=Number($("clientSelect").value);if(!clientId)return;const button=$("connectBtn");button.disabled=true;button.textContent="正在準備官方授權…";$("error").textContent="";try{const d=await api("/api/accounts/oauth/start",{method:"POST",body:JSON.stringify({client_id:clientId})});if(!d.authorization_url)throw new Error("無法建立授權連結。");location.assign(d.authorization_url)}catch(e){$("error").textContent=e.message;button.disabled=false;button.textContent="＋ 連接 Threads 帳戶"}});
