@@ -173,3 +173,10 @@ The follow-up review identified additional high-risk transitions. This pass appl
 5. A definite non-408 4xx rejection in the scheduler clears the old media container, matching the manual publishing path before a fresh preparation attempt.
 
 No migration, row deletion, token change, OAuth change, or cron cadence change is required. The scheduler Worker must be redeployed after merging because `scheduler/index.js` and the legacy deployment config are both updated; Cloudflare Pages must also be redeployed for the Pages Function and client lifecycle changes.
+
+
+## 13. Bulk import retry safety — PR follow-up
+
+Bulk draft imports now use a client-generated idempotency key and a server-side request fingerprint. A repeated request with the same key and payload returns the original completed result instead of inserting another set of drafts. A different payload cannot reuse the same key. In-progress requests are held for five minutes before a safe recovery claim; failed batches can be retried with the same key. The post inserts and completion record are committed in one D1 batch, so a completed batch is replay-safe after a lost browser response.
+
+The browser keeps the request key in session storage for the current tab so reloading and retrying the same file, client, account, and content reuses the key. A deliberate new import receives a new key. Imports still create drafts only and never schedule or publish.
