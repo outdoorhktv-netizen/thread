@@ -36,7 +36,7 @@ export async function onRequestPost(context) {
           SELECT 1 FROM posts
           WHERE posts.threads_account_id = threads_accounts.id
             AND posts.status = 'scheduled'
-            AND posts.scheduled_at > datetime('now')
+
         )
       )
   `).bind(id, body.confirm_pending === true ? 1 : 0).run();
@@ -52,7 +52,7 @@ export async function onRequestPost(context) {
       FROM posts
       WHERE threads_account_id = ?
         AND status = 'scheduled'
-        AND scheduled_at > datetime('now')
+
     `).bind(id).first();
 
     if (Number(pending?.total || 0) > 0) {
