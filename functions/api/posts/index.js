@@ -27,7 +27,8 @@ export async function onRequestGet({ request, env }) {
     values.push(status);
   }
   const result = await env.DB.prepare(`
-    SELECT p.id, p.client_id, c.client_name, p.threads_account_id,
+    SELECT p.id, p.client_id, c.client_name, c.status AS client_status,
+           c.backlog_hold_before, p.threads_account_id,
            a.username, p.post_text, p.status, p.scheduled_at, p.published_at,
            p.remote_post_id, p.media_json, p.last_error, p.created_at, p.updated_at
     FROM posts p
@@ -46,6 +47,11 @@ export async function onRequestGet({ request, env }) {
     const created = container?.container_created_at ? Date.parse(container.container_created_at) : NaN;
     return {
       id: row.id, client_id: row.client_id, client_name: row.client_name,
+      client_status: row.client_status,
+      backlog_hold_before: row.backlog_hold_before,
+      backlog_held: row.status === "scheduled" && row.client_status === "active" && Boolean(row.backlog_hold_before) && String(row.scheduled_at || "") <= String(row.backlog_hold_before),
+      client_paused: row.client_status === "paused",
+      client_archived: row.client_status === "archived",
       threads_account_id: row.threads_account_id, username: row.username,
       post_text: row.post_text, status: row.status, scheduled_at: row.scheduled_at,
       published_at: row.published_at, remote_post_id: row.remote_post_id,
