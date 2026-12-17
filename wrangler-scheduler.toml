@@ -1,9 +1,9 @@
 name = "threads-desk-scheduler"
-main = "scheduler/worker.js"
+main = "scheduler/index.js"
 compatibility_date = "2026-12-16"
 
 [triggers]
-crons = ["* * * * *"]
+crons = ["* * * * *", "0 */6 * * *"]
 
 [[d1_databases]]
 binding = "DB"
