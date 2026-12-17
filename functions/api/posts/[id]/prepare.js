@@ -53,9 +53,27 @@ export async function onRequestPost({ request, env, params }) {
     });
   }
 
+  const prepareStartedAt = new Date().toISOString().slice(0, 19).replace("T", " ");
+  const lockJson = JSON.stringify({ preparing: true, prepare_started_at: prepareStartedAt });
+  const claimSql = "UPDATE posts SET media_json = ?, updated_at = datetime('now') WHERE id = ? AND status IN ('draft','failed') AND (media_json IS NULL OR (json_valid(media_json) AND json_extract(media_json, '$.preparing') = 1 AND datetime(json_extract(media_json, '$.prepare_started_at')) <= datetime('now', '-5 minutes')))";
+  const claim = await env.DB.prepare(claimSql).bind(lockJson, id).run();
+  if (!claim.meta?.changes) {
+    const latest = await env.DB.prepare("SELECT media_json FROM posts WHERE id = ? LIMIT 1").bind(id).first();
+    let current = null;
+    try { current = latest?.media_json ? JSON.parse(latest.media_json) : null; } catch {}
+    if (current?.container_id) {
+      const readyAt = Date.parse(current.container_created_at || "") + 30000;
+      return json({ ok: true, prepared: true, already_prepared: true, container_ready: Date.now() >= readyAt, publish_after: new Date(readyAt).toISOString() });
+    }
+    return json({ ok: false, error: "container_prepare_in_progress", detail: "這篇貼文正在準備 Meta 容器，請稍候再重新整理；請勿重複操作。" }, 409);
+  }
+
   let token;
   try { token = await decryptThreadsToken(row.access_token_encrypted, env); }
-  catch { return json({ ok: false, error: "token_decryption_failed" }, 500); }
+  catch {
+    await env.DB.prepare("UPDATE posts SET media_json = NULL WHERE id = ? AND media_json = ?").bind(id, lockJson).run();
+    return json({ ok: false, error: "token_decryption_failed" }, 500);
+  }
 
   const form = new URLSearchParams({
     media_type: "TEXT",
@@ -71,22 +89,24 @@ export async function onRequestPost({ request, env, params }) {
     });
     data = await response.json();
   } catch {
+    await env.DB.prepare("UPDATE posts SET media_json = NULL WHERE id = ? AND media_json = ?").bind(id, lockJson).run();
     return json({ ok: false, error: "threads_api_unavailable" }, 502);
   }
   if (!response.ok || !data?.id) {
     const message = data?.error?.message || "Meta 無法建立貼文容器。";
-    await env.DB.prepare("UPDATE posts SET last_error = ?, updated_at = datetime('now') WHERE id = ?")
-      .bind(message.slice(0, 500), id).run();
+    await env.DB.prepare("UPDATE posts SET media_json = NULL, last_error = ?, updated_at = datetime('now') WHERE id = ? AND media_json = ?")
+      .bind(message.slice(0, 500), id, lockJson).run();
     await env.DB.prepare("INSERT INTO publish_logs (post_id, outcome, response_summary) VALUES (?, 'error', ?)")
       .bind(id, message.slice(0, 500)).run();
     return json({ ok: false, error: "container_creation_failed", detail: message.slice(0, 300) }, 502);
   }
 
   const createdAt = new Date().toISOString();
-  await env.DB.prepare(`
-    UPDATE posts SET media_json = ?, last_error = NULL, updated_at = datetime('now')
-    WHERE id = ?
-  `).bind(JSON.stringify({ container_id: String(data.id), container_created_at: createdAt }), id).run();
+  const saved = await env.DB.prepare("UPDATE posts SET media_json = ?, last_error = NULL, updated_at = datetime('now') WHERE id = ? AND media_json = ?")
+    .bind(JSON.stringify({ container_id: String(data.id), container_created_at: createdAt }), id, lockJson).run();
+  if (!saved.meta?.changes) {
+    return json({ ok: false, error: "container_prepare_lock_lost", detail: "準備鎖已更新，請重新整理確認狀態。" }, 409);
+  }
   await env.DB.prepare("INSERT INTO publish_logs (post_id, outcome, response_summary) VALUES (?, 'started', ?)")
     .bind(id, "Threads media container created").run();
 
