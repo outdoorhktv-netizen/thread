@@ -1,6 +1,6 @@
 # Threads Desk — State Machine & UX Safety Audit
 
-Audit baseline: `main` after PR #29 (Bulk Draft Import 1.0).
+Audit baseline: `main` at `51c5af10a00b671a5c059568aac826df72a64da6` (2026-12-17, after PR #38).
 
 This document records the implicit state machines found in the application and the UX rules that should govern future changes. The application is intentionally private and single-admin. Existing records, OAuth credentials, encrypted tokens, and scheduled jobs must be preserved.
 
@@ -115,7 +115,7 @@ The container is stored in `posts.media_json`; it is not itself a post status.
 
 The active deployed entry point is `scheduler/index.js`, configured by `scheduler/wrangler.toml`. It runs every minute for publishing and every six hours for insight snapshots.
 
-There is also a legacy alternate implementation at `scheduler/worker.js` with `wrangler-scheduler.toml`. It has different publishing behavior and does not include six-hour snapshots. Do not deploy that alternate config accidentally; keep the active Worker bound to `scheduler/wrangler.toml`.
+The legacy source file `scheduler/worker.js` remains for historical reference. Both `scheduler/wrangler.toml` and the compatibility config `wrangler-scheduler.toml` now point to the active `scheduler/index.js` implementation and include the publishing and six-hour insights schedules. Do not deploy `scheduler/worker.js` directly.
 
 **UX contract**
 - A scheduler failure must identify whether it was a definite rejection or an unknown publish outcome.
@@ -160,3 +160,16 @@ No rows are deleted. No tokens or secrets are changed. No migration is required.
 2. Add client pause/archive confirmation with queued-post counts and an explicit backlog-release action.
 3. Add a single shared post-state/action component so list, calendar, and reports use identical labels and available actions.
 4. Add end-to-end tests for every transition and concurrency race before changing the publishing worker.
+
+
+## 12. Follow-up safety pass — baseline 51c5af1
+
+The follow-up review identified additional high-risk transitions. This pass applies the first three safeguards without changing the database schema:
+
+1. Both scheduler Wrangler configs now target the active `scheduler/index.js` entry point and include the publishing and six-hour insights cron schedules. The legacy `scheduler/worker.js` remains in the repository but is no longer referenced by either deployment config.
+2. Manual prepare and publish endpoints reject paused or archived clients. The manual publish claim also checks that the client is still active in the same conditional database update.
+3. Client pause operations through both lifecycle and offboarding APIs are blocked while any post is in `publishing`, including records awaiting manual verification. This closes the race where an in-flight publish could continue after a client was shown as paused.
+4. Manual and scheduled publishing now treat HTTP 408 and 5xx responses as unknown outcomes. The post remains `publishing` for the existing manual-review recovery flow; it is not marked failed or offered a blind retry.
+5. A definite non-408 4xx rejection in the scheduler clears the old media container, matching the manual publishing path before a fresh preparation attempt.
+
+No migration, row deletion, token change, OAuth change, or cron cadence change is required. The scheduler Worker must be redeployed after merging because `scheduler/index.js` and the legacy deployment config are both updated; Cloudflare Pages must also be redeployed for the Pages Function and client lifecycle changes.

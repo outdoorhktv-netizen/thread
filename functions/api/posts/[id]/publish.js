@@ -23,12 +23,17 @@ export async function onRequestPost({ request, env, params }) {
 
   const row = await env.DB.prepare(`
     SELECT p.id, p.status, p.media_json, a.threads_user_id,
-           a.access_token_encrypted, a.granted_scopes, a.connection_status
+           a.access_token_encrypted, a.granted_scopes, a.connection_status,
+           c.status AS client_status
     FROM posts p
     JOIN threads_accounts a ON a.id = p.threads_account_id AND a.client_id = p.client_id
+    JOIN clients c ON c.id = p.client_id
     WHERE p.id = ? LIMIT 1
   `).bind(id).first();
   if (!row) return json({ ok: false, error: "post_or_account_not_found" }, 404);
+  if (row.client_status !== "active") {
+    return json({ ok: false, error: "client_inactive", detail: "此客戶已暫停或封存，不能發布貼文。請先恢復客戶狀態。" }, 409);
+  }
   if (row.status === "published") return json({ ok: false, error: "already_published" }, 409);
   if (row.status === "publishing") return json({ ok: false, error: "publish_in_progress" }, 409);
   if (row.connection_status !== "connected" || !row.access_token_encrypted) {
@@ -55,8 +60,15 @@ export async function onRequestPost({ request, env, params }) {
   const claim = await env.DB.prepare(`
     UPDATE posts SET status = 'publishing', updated_at = datetime('now')
     WHERE id = ? AND status IN ('draft','failed')
+      AND EXISTS (SELECT 1 FROM clients c WHERE c.id = posts.client_id AND c.status = 'active')
   `).bind(id).run();
-  if (!claim.meta?.changes) return json({ ok: false, error: "publish_in_progress" }, 409);
+  if (!claim.meta?.changes) {
+    const currentClient = await env.DB.prepare("SELECT c.status FROM posts p JOIN clients c ON c.id = p.client_id WHERE p.id = ? LIMIT 1").bind(id).first();
+    if (!currentClient || currentClient.status !== "active") {
+      return json({ ok: false, error: "client_inactive", detail: "客戶已暫停或封存，發布操作已取消。" }, 409);
+    }
+    return json({ ok: false, error: "publish_in_progress" }, 409);
+  }
 
   const form = new URLSearchParams({ creation_id: String(container.container_id), access_token: token });
   let response, data;
@@ -76,8 +88,16 @@ export async function onRequestPost({ request, env, params }) {
   }
 
   if (!response.ok) {
-    const message = data?.error?.message || "Meta 明確拒絕發布貼文。";
-    // A definite Meta rejection makes this container unsuitable for a retry.
+    const message = data?.error?.message || "Meta 拒絕發布貼文。";
+    if (response.status === 408 || response.status >= 500) {
+      const detail = "Meta 回應 HTTP " + response.status + "；伺服器錯誤或逾時不能證明貼文沒有發布。請先到 Threads 帳戶核實，勿直接重試。";
+      await env.DB.prepare("UPDATE posts SET last_error = ?, updated_at = datetime('now') WHERE id = ? AND status = 'publishing'")
+        .bind(detail.slice(0, 500), id).run();
+      await env.DB.prepare("INSERT INTO publish_logs (post_id, outcome, response_summary) VALUES (?, 'error', ?)")
+        .bind(id, "Publish outcome unknown (HTTP " + response.status + "); manual verification required.").run();
+      return json({ ok: false, error: "publish_outcome_unknown", detail, needs_manual_review: true, http_status: response.status }, 502);
+    }
+    // A definite 4xx rejection makes this container unsuitable for a retry.
     await env.DB.prepare("UPDATE posts SET status = 'failed', media_json = NULL, last_error = ?, updated_at = datetime('now') WHERE id = ? AND status = 'publishing'")
       .bind(message.slice(0, 500), id).run();
     await env.DB.prepare("INSERT INTO publish_logs (post_id, outcome, response_summary) VALUES (?, 'error', ?)")
