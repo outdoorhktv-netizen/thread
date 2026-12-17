@@ -33,9 +33,9 @@ export async function onRequestPost({ request, env, params }) {
 
   const account = await env.DB.prepare(`
     SELECT id FROM threads_accounts
-    WHERE id = ? AND connection_status = 'connected' AND access_token_encrypted IS NOT NULL
+    WHERE id = ? AND client_id = ? AND connection_status = 'connected' AND access_token_encrypted IS NOT NULL
     LIMIT 1
-  `).bind(post.threads_account_id).first();
+  `).bind(post.threads_account_id, post.client_id).first();
   if (!account) return json({ ok: false, error: "connected_account_required" }, 400);
 
   const utc = new Date(timestamp).toISOString().slice(0, 19).replace("T", " ");
