@@ -9,10 +9,11 @@ async function counts(db, id) {
   const row = await db.prepare(`
     SELECT
       SUM(CASE WHEN status='scheduled' THEN 1 ELSE 0 END) AS scheduled_count,
-      SUM(CASE WHEN status='scheduled' AND scheduled_at <= datetime('now') THEN 1 ELSE 0 END) AS overdue_count
+      SUM(CASE WHEN status='scheduled' AND scheduled_at <= datetime('now') THEN 1 ELSE 0 END) AS overdue_count,
+      SUM(CASE WHEN status='publishing' THEN 1 ELSE 0 END) AS publishing_count
     FROM posts WHERE client_id=?
   `).bind(id).first();
-  return { scheduled_count: Number(row?.scheduled_count || 0), overdue_count: Number(row?.overdue_count || 0) };
+  return { scheduled_count: Number(row?.scheduled_count || 0), overdue_count: Number(row?.overdue_count || 0), publishing_count: Number(row?.publishing_count || 0) };
 }
 
 export async function onRequestGet({ request, env, params }) {
@@ -35,8 +36,13 @@ export async function onRequestPost({ request, env, params }) {
   if (!client) return json({ ok:false, error:"client_not_found" }, 404);
 
   if (action === "pause") {
-    const result = await env.DB.prepare("UPDATE clients SET status='paused',updated_at=datetime('now') WHERE id=? AND status='active'").bind(id).run();
-    if (!result.meta?.changes) return json({ ok:false, error:"client_not_active", detail:"客戶目前並非啟用狀態。" }, 409);
+    const result = await env.DB.prepare("UPDATE clients SET status='paused',updated_at=datetime('now') WHERE id=? AND status='active' AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.client_id=clients.id AND p.status='publishing')").bind(id).run();
+    if (!result.meta?.changes) {
+      const latest = await env.DB.prepare("SELECT status FROM clients WHERE id=?").bind(id).first();
+      const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM posts WHERE client_id=? AND status='publishing'").bind(id).first();
+      if (latest?.status === "active" && Number(pending?.n || 0) > 0) return json({ ok:false, error:"publishing_in_progress", publishing_count:Number(pending.n), detail:"仍有貼文正在發布或等待人工核實。請先處理完成，再暫停客戶。" }, 409);
+      return json({ ok:false, error:"client_not_active", detail:"客戶目前並非啟用狀態。" }, 409);
+    }
   } else if (action === "resume") {
     if (client.status !== "paused") return json({ ok:false, error:"client_not_paused", detail:"客戶目前並非暫停狀態。" }, 409);
     const c = await counts(env.DB,id);
